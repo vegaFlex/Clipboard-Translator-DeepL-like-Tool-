@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import json
 import queue
+import sys
 import threading
 import time
 import tkinter as tk
+from ctypes import windll
 from pathlib import Path
 from tkinter import messagebox, ttk
 
@@ -15,6 +17,7 @@ from deep_translator import GoogleTranslator
 from PIL import Image, ImageDraw, ImageFont
 
 APP_TITLE = "Clipboard Translator"
+APP_ID = "vega.clipboardtranslator.desktop"
 SETTINGS_FILE = "app_settings.json"
 DEFAULT_SETTINGS = {
     "source_lang": "auto",
@@ -28,16 +31,18 @@ DEFAULT_SETTINGS = {
 
 class ClipboardTranslatorApp:
     def __init__(self) -> None:
-        self.app_dir = Path(__file__).resolve().parent
+        self.runtime_dir = self._get_runtime_dir()
+        self.app_dir = self._get_app_dir()
         self.settings_path = self.app_dir / SETTINGS_FILE
         self.settings = self._load_settings()
-        self.icon_path = self.app_dir / "assets" / "app_icon.ico"
-        self.tray_image_path = self.app_dir / "assets" / "app_icon.png"
+        self.icon_path = self.runtime_dir / "assets" / "app_icon.ico"
+        self.tray_image_path = self.runtime_dir / "assets" / "app_icon.png"
 
         self.root = tk.Tk()
+        self._apply_windows_app_id()
         self.root.title(APP_TITLE)
-        self.root.geometry("940x640")
-        self.root.minsize(780, 520)
+        self.root.geometry("980x700")
+        self.root.minsize(860, 580)
 
         self.ui_queue: queue.Queue[tuple[str, object]] = queue.Queue()
         self.keyboard_hook = None
@@ -82,6 +87,16 @@ class ClipboardTranslatorApp:
         self._setup_tray()
         self.root.after(80, self._process_ui_queue)
         self.start_listening()
+
+    def _get_runtime_dir(self) -> Path:
+        if getattr(sys, "frozen", False):
+            return Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+        return Path(__file__).resolve().parent
+
+    def _get_app_dir(self) -> Path:
+        if getattr(sys, "frozen", False):
+            return Path(sys.executable).resolve().parent
+        return Path(__file__).resolve().parent
 
     def _load_settings(self) -> dict[str, object]:
         settings = DEFAULT_SETTINGS.copy()
@@ -134,90 +149,160 @@ class ClipboardTranslatorApp:
         self._save_settings()
 
     def _apply_app_icon(self) -> None:
+        if self.tray_image_path.exists():
+            try:
+                self.window_icon = tk.PhotoImage(file=str(self.tray_image_path))
+                self.root.iconphoto(True, self.window_icon)
+            except Exception:
+                self.window_icon = None
+        else:
+            self.window_icon = None
+
         if self.icon_path.exists():
             try:
                 self.root.iconbitmap(default=str(self.icon_path))
             except Exception:
                 pass
 
+    def _apply_windows_app_id(self) -> None:
+        if sys.platform != "win32":
+            return
+        try:
+            windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+        except Exception:
+            pass
+
     def _configure_style(self) -> None:
         style = ttk.Style(self.root)
         if "clam" in style.theme_names():
             style.theme_use("clam")
 
-        self.root.configure(bg="#eef2f7")
+        self.root.configure(bg="#e8eef5")
         style.configure("Card.TFrame", background="#ffffff")
-        style.configure("Muted.TLabel", background="#ffffff", foreground="#516073")
-        style.configure("Hero.TLabel", background="#ffffff", foreground="#1d2a3a", font=("Segoe UI Semibold", 19))
-        style.configure("Section.TLabelframe", background="#ffffff")
-        style.configure("Section.TLabelframe.Label", background="#ffffff", foreground="#1d2a3a", font=("Segoe UI Semibold", 10))
-        style.configure("Primary.TButton", font=("Segoe UI Semibold", 10))
+        style.configure("Toolbar.TFrame", background="#f7fafd")
+        style.configure("HeroPanel.TFrame", background="#163a63")
+        style.configure("Muted.TLabel", background="#ffffff", foreground="#5f6f82", font=("Segoe UI", 10))
+        style.configure("ToolbarLabel.TLabel", background="#f7fafd", foreground="#334155", font=("Segoe UI Semibold", 9))
+        style.configure("Hero.TLabel", background="#163a63", foreground="#ffffff", font=("Segoe UI Semibold", 23))
+        style.configure("HeroSub.TLabel", background="#163a63", foreground="#d4e4f7", font=("Segoe UI", 10))
+        style.configure("StatusValue.TLabel", background="#163a63", foreground="#ffffff", font=("Segoe UI Semibold", 10))
+        style.configure("Pill.TLabel", background="#dbeafe", foreground="#12304f", font=("Segoe UI Semibold", 9))
+        style.configure("SectionTitle.TLabel", background="#ffffff", foreground="#12304f", font=("Segoe UI Semibold", 11))
+        style.configure("Section.TLabelframe", background="#ffffff", borderwidth=1, relief="solid")
+        style.configure("Section.TLabelframe.Label", background="#ffffff", foreground="#12304f", font=("Segoe UI Semibold", 10))
+        style.configure(
+            "Primary.TButton",
+            font=("Segoe UI Semibold", 10),
+            padding=(16, 10),
+            background="#1d4ed8",
+            foreground="#ffffff",
+            borderwidth=0,
+        )
+        style.map("Primary.TButton", background=[("active", "#1e40af")])
+        style.configure(
+            "Secondary.TButton",
+            font=("Segoe UI", 10),
+            padding=(14, 10),
+            background="#eef4fb",
+            foreground="#16324f",
+            borderwidth=0,
+        )
+        style.map("Secondary.TButton", background=[("active", "#dbe8f6")])
+        style.configure("App.TCheckbutton", background="#ffffff", foreground="#223447", font=("Segoe UI", 10))
+        style.map("App.TCheckbutton", background=[("active", "#ffffff")])
+        style.configure(
+            "App.TCombobox",
+            padding=6,
+            fieldbackground="#ffffff",
+            background="#ffffff",
+            foreground="#10243e",
+            arrowsize=15,
+        )
 
     def _build_ui(self) -> None:
         shell = ttk.Frame(self.root, padding=18, style="Card.TFrame")
-        shell.pack(fill="both", expand=True, padx=16, pady=16)
+        shell.pack(fill="both", expand=True, padx=18, pady=18)
 
-        header = ttk.Frame(shell, style="Card.TFrame")
+        header = ttk.Frame(shell, padding=18, style="HeroPanel.TFrame")
         header.pack(fill="x", pady=(0, 14))
+        header.columnconfigure(0, weight=1)
+        header.columnconfigure(1, weight=0)
 
-        ttk.Label(header, text="Clipboard Translator", style="Hero.TLabel").pack(anchor="w")
+        header_left = ttk.Frame(header, style="HeroPanel.TFrame")
+        header_left.grid(row=0, column=0, sticky="w")
+        ttk.Label(header_left, text="Clipboard Translator", style="Hero.TLabel").pack(anchor="w")
         ttk.Label(
-            header,
+            header_left,
             text="Маркираш текст, натискаш Ctrl + C два пъти и приложението превежда clipboard съдържанието безопасно във фонов режим.",
-            style="Muted.TLabel",
-            wraplength=840,
+            style="HeroSub.TLabel",
+            wraplength=640,
             justify="left",
         ).pack(anchor="w", pady=(4, 0))
 
-        controls = ttk.Frame(shell, style="Card.TFrame")
-        controls.pack(fill="x", pady=(0, 12))
-        for column in range(6):
-            controls.columnconfigure(column, weight=0)
-        controls.columnconfigure(5, weight=1)
+        header_right = ttk.Frame(header, style="HeroPanel.TFrame")
+        header_right.grid(row=0, column=1, sticky="e")
+        ttk.Label(header_right, text="Състояние", style="HeroSub.TLabel").pack(anchor="e")
+        ttk.Label(header_right, textvariable=self.status_var, style="StatusValue.TLabel").pack(anchor="e", pady=(2, 0))
 
-        ttk.Label(controls, text="Source", background="#ffffff").grid(row=0, column=0, sticky="w", padx=(0, 8))
+        controls = ttk.Frame(shell, padding=14, style="Toolbar.TFrame")
+        controls.pack(fill="x", pady=(0, 14))
+        for column in range(4):
+            controls.columnconfigure(column, weight=0)
+        controls.columnconfigure(4, weight=1)
+
+        ttk.Label(controls, text="SOURCE", style="ToolbarLabel.TLabel").grid(row=0, column=0, sticky="w", padx=(0, 8))
         self.source_combo = ttk.Combobox(
             controls,
             values=list(self.languages.keys()),
             textvariable=tk.StringVar(value=self.reverse_languages.get(self.source_lang.get(), "Auto")),
             state="readonly",
             width=16,
+            style="App.TCombobox",
         )
-        self.source_combo.grid(row=0, column=1, sticky="w", padx=(0, 18))
+        self.source_combo.grid(row=0, column=1, sticky="w", padx=(0, 20))
         self.source_combo.bind("<<ComboboxSelected>>", self._on_source_change)
         self.source_combo.set(self.reverse_languages.get(self.source_lang.get(), "Auto"))
 
-        ttk.Label(controls, text="Target", background="#ffffff").grid(row=0, column=2, sticky="w", padx=(0, 8))
+        ttk.Label(controls, text="TARGET", style="ToolbarLabel.TLabel").grid(row=0, column=2, sticky="w", padx=(0, 8))
         self.target_combo = ttk.Combobox(
             controls,
             values=[name for name in self.languages if name != "Auto"],
             state="readonly",
             width=16,
+            style="App.TCombobox",
         )
-        self.target_combo.grid(row=0, column=3, sticky="w", padx=(0, 18))
+        self.target_combo.grid(row=0, column=3, sticky="w", padx=(0, 12))
         self.target_combo.bind("<<ComboboxSelected>>", self._on_target_change)
         self.target_combo.set(self.reverse_languages.get(self.target_lang.get(), "Bulgarian"))
 
-        actions = ttk.Frame(controls, style="Card.TFrame")
-        actions.grid(row=0, column=4, columnspan=2, sticky="e")
-        self.start_btn = ttk.Button(actions, text="Старт", style="Primary.TButton", command=self.start_listening)
+        actions = ttk.Frame(controls, style="Toolbar.TFrame")
+        actions.grid(row=0, column=4, sticky="e")
+        self.start_btn = ttk.Button(actions, text="Старт", style="Primary.TButton", command=self.start_listening, width=10)
         self.start_btn.pack(side="left", padx=(0, 8))
-        self.stop_btn = ttk.Button(actions, text="Стоп", command=self.stop_listening)
+        self.stop_btn = ttk.Button(actions, text="Стоп", style="Secondary.TButton", command=self.stop_listening, width=10)
         self.stop_btn.pack(side="left", padx=(0, 8))
-        self.translate_btn = ttk.Button(actions, text="Преведи сега", command=self.translate_clipboard_now)
+        self.translate_btn = ttk.Button(actions, text="Преведи сега", style="Secondary.TButton", command=self.translate_clipboard_now, width=14)
         self.translate_btn.pack(side="left")
 
-        options = ttk.LabelFrame(shell, text="Настройки", padding=12, style="Section.TLabelframe")
+        summary = ttk.Frame(shell, style="Card.TFrame")
+        summary.pack(fill="x", pady=(0, 12))
+        ttk.Label(summary, text="DOUBLE CTRL+C", style="Pill.TLabel").pack(side="left", padx=(0, 8))
+        ttk.Label(summary, text="AUTO DETECT", style="Pill.TLabel").pack(side="left", padx=(0, 8))
+        ttk.Label(summary, text="TRAY READY", style="Pill.TLabel").pack(side="left")
+
+        options = ttk.LabelFrame(shell, text="Настройки", padding=14, style="Section.TLabelframe")
         options.pack(fill="x", pady=(0, 12))
+        options.columnconfigure(0, weight=1)
+        options.columnconfigure(1, weight=1)
 
-        ttk.Checkbutton(options, text="Изчисти полетата преди нов превод", variable=self.auto_clear_var).grid(row=0, column=0, sticky="w", padx=(0, 24), pady=(0, 8))
-        ttk.Checkbutton(options, text="Скрий в tray след копиране на превода", variable=self.minimize_after_copy_var).grid(row=0, column=1, sticky="w", padx=(0, 24), pady=(0, 8))
-        ttk.Checkbutton(options, text="Стартирай скрито в tray", variable=self.start_hidden_var).grid(row=1, column=0, sticky="w")
-        ttk.Checkbutton(options, text="Винаги най-отгоре", variable=self.always_on_top_var).grid(row=1, column=1, sticky="w")
+        ttk.Checkbutton(options, text="Изчисти полетата преди нов превод", variable=self.auto_clear_var, style="App.TCheckbutton").grid(row=0, column=0, sticky="w", padx=(0, 18), pady=(0, 8))
+        ttk.Checkbutton(options, text="Скрий в tray след копиране на превода", variable=self.minimize_after_copy_var, style="App.TCheckbutton").grid(row=0, column=1, sticky="w", padx=(0, 18), pady=(0, 8))
+        ttk.Checkbutton(options, text="Стартирай скрито в tray", variable=self.start_hidden_var, style="App.TCheckbutton").grid(row=1, column=0, sticky="w")
+        ttk.Checkbutton(options, text="Винаги най-отгоре", variable=self.always_on_top_var, style="App.TCheckbutton").grid(row=1, column=1, sticky="w")
 
-        status_hint = ttk.Frame(shell, style="Card.TFrame")
+        status_hint = ttk.Frame(shell, padding=12, style="Toolbar.TFrame")
         status_hint.pack(fill="x", pady=(0, 12))
-        ttk.Label(status_hint, text="Бърз workflow", style="Muted.TLabel").pack(anchor="w")
+        ttk.Label(status_hint, text="Бърз workflow", style="SectionTitle.TLabel").pack(anchor="w")
         ttk.Label(
             status_hint,
             text="1. Копираш текст от което и да е приложение. 2. Натискаш Ctrl + C два пъти. 3. Преводът излиза тук и може веднага да се копира обратно.",
@@ -246,6 +331,9 @@ class ClipboardTranslatorApp:
             background="#f8fafc",
             foreground="#1f2937",
             insertbackground="#1f2937",
+            highlightthickness=1,
+            highlightbackground="#d7e1ec",
+            highlightcolor="#9db6d8",
         )
         self.input_text.pack(fill="both", expand=True)
 
@@ -261,16 +349,18 @@ class ClipboardTranslatorApp:
             background="#eef6ff",
             foreground="#10243e",
             insertbackground="#10243e",
+            highlightthickness=1,
+            highlightbackground="#d7e1ec",
+            highlightcolor="#9db6d8",
         )
         self.output_text.pack(fill="both", expand=True)
 
-        footer = ttk.Frame(shell, style="Card.TFrame")
+        footer = ttk.Frame(shell, padding=(0, 6, 0, 0), style="Card.TFrame")
         footer.pack(fill="x", pady=(12, 0))
 
         ttk.Button(footer, text="Копирай превода", style="Primary.TButton", command=self.copy_translation).pack(side="left", padx=(0, 8))
-        ttk.Button(footer, text="Размени езици", command=self.swap_languages).pack(side="left", padx=(0, 8))
-        ttk.Button(footer, text="Изчисти", command=self.clear_texts).pack(side="left")
-        ttk.Label(footer, textvariable=self.status_var, style="Muted.TLabel").pack(side="right")
+        ttk.Button(footer, text="Размени езици", style="Secondary.TButton", command=self.swap_languages).pack(side="left", padx=(0, 8))
+        ttk.Button(footer, text="Изчисти", style="Secondary.TButton", command=self.clear_texts).pack(side="left")
 
     def _apply_window_flags(self) -> None:
         self.root.attributes("-topmost", self.always_on_top_var.get())
@@ -462,6 +552,12 @@ class ClipboardTranslatorApp:
         self.set_status("Езиците са разменени")
 
     def _create_tray_image(self) -> Image.Image:
+        if self.icon_path.exists():
+            try:
+                return Image.open(self.icon_path).convert("RGBA").resize((64, 64))
+            except Exception:
+                pass
+
         if self.tray_image_path.exists():
             try:
                 return Image.open(self.tray_image_path).convert("RGBA").resize((64, 64))

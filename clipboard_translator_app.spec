@@ -5,7 +5,7 @@ a = Analysis(
     ['clipboard_translator_app.py'],
     pathex=[],
     binaries=[],
-    datas=[],
+    datas=[('assets', 'assets')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
