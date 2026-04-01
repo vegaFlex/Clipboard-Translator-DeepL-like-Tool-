@@ -2,5 +2,6 @@
 dist/
 build/
 __pycache__/
-*.spec
+*.py[cod]
 .history/
+app_settings.json

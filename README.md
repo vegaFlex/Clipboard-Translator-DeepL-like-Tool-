@@ -1,37 +1,46 @@
-# Clipboard Translator (DeepL-like Tool)
+# Clipboard Translator
 
-Desktop Python application that translates selected text instantly using double Ctrl+C.
+Малко desktop приложение за Windows, което превежда текста от clipboard след бързо двойно `Ctrl + C`.
 
-## Features
-- Double Ctrl+C to translate selected text
-- Automatic clipboard detection
-- Background tray mode (runs even when window is closed)
-- GUI with original and translated text
-- Copy translation button
-- Language selection (auto → target)
+## Какво подобрих
+- по-стабилна работа с Tkinter без достъп от background нишки
+- реално спиране и пускане на keyboard hook-а
+- запазване на настройките в `app_settings.json`
+- по-изчистен и по-четим UI
+- по-точна защита от повторен превод на един и същ текст
+- по-чист runtime dependency списък
 
-## Tech Stack
-- Python
-- Tkinter
-- keyboard
-- pyperclip
-- deep-translator
-- pystray
-- pillow
+## Runtime зависимости
+```bash
+pip install -r requirements.txt
+```
 
-## How to Run
-pip install -r requirements.txt  
-python clipboard_translator_app.py  
+## Стартиране
+```bash
+python clipboard_translator_app.py
+```
 
-## How to Use
-1. Start the app  
-2. Select text anywhere  
-3. Press Ctrl+C twice  
-4. Translation appears instantly  
+## Начин на работа
+1. Стартираш приложението.
+2. Маркираш текст в което и да е приложение.
+3. Натискаш `Ctrl + C` два пъти бързо.
+4. Преводът се появява в прозореца.
+5. С бутона `Копирай превода` можеш веднага да върнеш преведения текст в clipboard.
 
-## Build EXE
-pip install pyinstaller  
-pyinstaller --noconsole --onefile clipboard_translator_app.py  
+## Настройки
+- `Изчисти полетата преди нов превод` чисти стария текст преди нова заявка.
+- `Скрий в tray след копиране на превода` прибира приложението след copy.
+- `Стартирай скрито в tray` се запазва между стартиранията.
+- `Винаги най-отгоре` позволява прозорецът да стои над останалите.
 
-## Use Case
-Simulates a real desktop automation tool similar to DeepL Desktop, focused on productivity and fast translation workflows.
+## Build на EXE
+```bash
+pip install pyinstaller
+pyinstaller --noconsole --onefile --icon assets/app_icon.ico clipboard_translator_app.py
+```
+
+Иконата за приложението е в `assets/app_icon.ico`, а preview PNG вариантът е в `assets/app_icon.png`.
+
+## Бележки
+- Преводът използва `deep-translator` с Google backend и изисква интернет връзка.
+- Ако някое приложение блокира глобалните hotkey hook-ове, преводът пак може да се пусне ръчно от бутона `Преведи сега`.
